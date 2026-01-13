@@ -1,0 +1,99 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+  <title>AI Goniometer</title>
+  <style>
+    body { font-family: Arial; text-align: center; background: #f4f6f8; }
+    video, canvas { border: 2px solid #333; margin-top: 10px; }
+    button { padding: 10px 20px; font-size: 16px; margin: 10px; }
+  </style>
+</head>
+
+
+<body>
+  <h2>AI Goniometer – ROM Measurement</h2>
+
+
+  <button onclick="startCamera()">Start Live Camera</button>
+  <br>
+
+
+  <video id="video" width="480" height="360" autoplay muted></video>
+  <canvas id="canvas" width="480" height="360"></canvas>
+
+
+  <h3 id="angle">Angle: --°</h3>
+
+
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.2.0"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/pose-detection"></script>
+
+
+  <script>
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    let detector;
+
+
+    async function startCamera() {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      video.srcObject = stream;
+
+
+      detector = await poseDetection.createDetector(
+        poseDetection.SupportedModels.MoveNet
+      );
+
+
+      detectPose();
+    }
+
+
+    async function detectPose() {
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+
+      const poses = await detector.estimatePoses(video);
+      if (poses.length > 0) {
+        const k = poses[0].keypoints;
+
+
+        const shoulder = k[6];
+        const elbow = k[8];
+        const wrist = k[10];
+
+
+        if (shoulder.score > 0.4 && elbow.score > 0.4 && wrist.score > 0.4) {
+          drawLine(shoulder, elbow);
+          drawLine(elbow, wrist);
+
+
+          const angle = calculateAngle(shoulder, elbow, wrist);
+          document.getElementById("angle").innerText =
+            "Elbow ROM: " + angle.toFixed(1) + "°";
+        }
+      }
+      requestAnimationFrame(detectPose);
+    }
+
+
+    function drawLine(a, b) {
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.strokeStyle = "red";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+
+
+    function calculateAngle(a, b, c) {
+      const ab = Math.hypot(a.x - b.x, a.y - b.y);
+      const bc = Math.hypot(c.x - b.x, c.y - b.y);
+      const ac = Math.hypot(a.x - c.x, a.y - c.y);
+      return Math.acos((ab**2 + bc**2 - ac**2) / (2 * ab * bc)) * 180 / Math.PI;
+    }
+  </script>
+</body>
+</html>
